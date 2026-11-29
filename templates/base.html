@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midx Web Panel</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head>
+<body><nav><a class="brand" href="/">⚡ MIDX WEB PANEL</a><div><a href="/">Dashboard</a><a href="/guild-request">Guild UID</a><a href="/admin">Members</a></div></nav>
+<main>{% with msgs=get_flashed_messages() %}{% if msgs %}<div class="flash">{% for m in msgs %}{{m}}{% endfor %}</div>{% endif %}{% endwith %}{% block content %}{% endblock %}</main>
+<footer>Web dashboard replacement • Does not automate Free Fire actions</footer></body></html>

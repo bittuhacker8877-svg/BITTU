@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: midx-web-panel
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    plan: free
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: FLASK_SECRET
+        generateValue: true

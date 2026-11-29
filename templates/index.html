@@ -1,1 +1,8 @@
-
+{% extends "base.html" %}{% block content %}
+<section class="hero"><div><p class="eyebrow">WEB-COMPATIBLE DASHBOARD</p><h1>Midx <span>Control Panel</span></h1>
+<p class="muted">Guild UID records, member list and glory leaderboard in one mobile-friendly website.</p><a class="btn" href="/login">Admin Login</a></div><div class="emblem">⚡</div></section>
+<div class="stats"><article><small>GUILD UID RECORDS</small><strong>{{requests_count}}</strong></article><article><small>MEMBERS</small><strong>{{members_count}}</strong></article><article><small>MODE</small><strong class="green">Web dashboard</strong></article></div>
+<section class="panel"><h2>Recent Guild UID records</h2>{% if recent %}<div class="tablewrap"><table><tr><th>UID</th><th>TYPE</th><th>STATUS</th><th>CREATED</th></tr>{% for r in recent %}<tr><td>{{r.guild_uid}}</td><td>{{r.request_type}}</td><td>{{r.status}}</td><td>{{r.created_at}}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted">Abhi koi record nahi. Admin login karke Guild UID add karein.</p>{% endif %}</section>
+<section class="panel"><h2>Top Glory Records</h2>{% if leaders %}<div class="tablewrap"><table><tr><th>PLAYER</th><th>UID</th><th>GLORY</th></tr>{% for p in leaders %}<tr><td>{{p.name}}</td><td>{{p.uid}}</td><td>{{p.glory}}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted">Member records abhi add nahi hue.</p>{% endif %}</section>
+<div class="notice">Important: UID form sirf request ka record rakhta hai. Ye Free Fire ko friend request ya guild join request send nahi karta. Actual game integration ke liye authorized API/source zaroori hai.</div>
+{% endblock %}

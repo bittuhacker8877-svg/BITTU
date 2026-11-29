@@ -26,3 +26,7 @@ This is a new web dashboard based on the visible project context. It is not a we
 - Glory and members are manually entered records. No live game-data API is connected.
 - For persistent records on a free host, configure persistent storage or an external database; ephemeral instances may lose SQLite data.
 - Do not publish API tokens, passwords, or account credentials.
+
+
+## Fix for Render TemplateNotFound: index.html
+Keep `app.py`, `requirements.txt`, `templates/`, and `static/` together in the repository root (or set Render's Root Directory to the folder containing them). The app now uses absolute paths to its `templates` and `static` folders. After uploading all files, confirm that GitHub shows `templates/index.html`.

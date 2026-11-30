@@ -2,11 +2,13 @@
 import os
 import json
 import sqlite3
+import secrets
 from functools import wraps
 from flask import (
     Flask, render_template, request, redirect,
-    url_for, session, flash
+    url_for, session, flash, jsonify
 )
+from werkzeug.security import check_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
@@ -19,7 +21,7 @@ app = Flask(
 )
 
 app.secret_key = os.environ.get(
-    "FLASK_SECRET", "change-this-secret-before-deploy"
+    "FLASK_SECRET", secrets.token_hex(32)
 )
 
 DB_PATH = os.environ.get(
@@ -27,22 +29,28 @@ DB_PATH = os.environ.get(
     os.path.join(BASE_DIR, "web_dashboard.db")
 )
 
-ADMIN_PASSWORD = os.environ.get(
-    "ADMIN_PASSWORD", "BITTU"
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "BITTU")
+
+app.config.update(
+    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get(
+        "COOKIE_SECURE", "0"
+    ) == "1"
 )
 
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
+# DATABASE
 
 def connect():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=20)
     con.row_factory = sqlite3.Row
     return con
 
 
 def init_db():
     with connect() as con:
-
         con.execute("""
         CREATE TABLE IF NOT EXISTS guild_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,6 +78,13 @@ def init_db():
         )
         """)
 
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_guild_requests
+        ON guild_requests(id)
+        """)
+
+
+# AUTHENTICATION
 
 def admin_only(fn):
     @wraps(fn)
@@ -84,34 +99,46 @@ def admin_only(fn):
 def index():
     with connect() as con:
         requests_count = con.execute(
-            "SELECT COUNT(*) n FROM guild_requests"
-        ).fetchone()["n"]
+            "SELECT COUNT(*) FROM guild_requests"
+        ).fetchone()[0]
 
         members_count = con.execute(
-            "SELECT COUNT(*) n FROM members"
-        ).fetchone()["n"]
+            "SELECT COUNT(*) FROM members"
+        ).fetchone()[0]
 
-        recent = con.execute(
-            "SELECT * FROM guild_requests ORDER BY id DESC LIMIT 5"
-        ).fetchall()
+        guests_count = con.execute(
+            "SELECT COUNT(*) FROM guest_accounts"
+        ).fetchone()[0]
 
-        leaders = con.execute(
-            "SELECT * FROM members ORDER BY glory DESC LIMIT 5"
-        ).fetchall()
+        recent = con.execute("""
+            SELECT * FROM guild_requests
+            ORDER BY id DESC LIMIT 5
+        """).fetchall()
+
+        leaders = con.execute("""
+            SELECT * FROM members
+            ORDER BY glory DESC LIMIT 5
+        """).fetchall()
 
     return render_template(
         "index.html",
         requests_count=requests_count,
         members_count=members_count,
+        guests_count=guests_count,
         recent=recent,
         leaders=leaders
     )
 
 
+# LOGIN
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        if request.form.get("password", "") == ADMIN_PASSWORD:
+        password = request.form.get("password", "")
+
+        if secrets.compare_digest(password, ADMIN_PASSWORD):
+            session.clear()
             session["admin"] = True
             return redirect(url_for("admin"))
 
@@ -120,58 +147,67 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST", "GET"])
 def logout():
     session.clear()
     return redirect(url_for("index"))
 
 
+# ADMIN MEMBERS
+
 @app.route("/admin", methods=["GET", "POST"])
 @admin_only
 def admin():
-
     if request.method == "POST":
-
         uid = request.form.get("uid", "").strip()
         name = request.form.get("name", "").strip()
 
         try:
             glory = max(0, int(request.form.get("glory", "0")))
-        except ValueError:
+        except (ValueError, TypeError):
             glory = 0
 
-        if uid and name:
-            with connect() as con:
-                con.execute("""
-                    INSERT INTO members(uid, name, glory)
-                    VALUES(?,?,?)
-                    ON CONFLICT(uid)
-                    DO UPDATE SET
+        if not uid or not name or len(uid) > 40 or len(name) > 80:
+            flash("Valid UID aur player name enter karein.")
+            return redirect(url_for("admin"))
+
+        with connect() as con:
+            con.execute("""
+                INSERT INTO members(uid, name, glory)
+                VALUES(?,?,?)
+                ON CONFLICT(uid)
+                DO UPDATE SET
                     name=excluded.name,
                     glory=excluded.glory
-                """, (uid, name, glory))
+            """, (uid, name, glory))
 
-            flash("Member save ho gaya.")
-
-        else:
-            flash("UID aur player name dono zaroori hain.")
-
+        flash("Member successfully save ho gaya.")
         return redirect(url_for("admin"))
 
     with connect() as con:
-        members = con.execute(
-            "SELECT * FROM members ORDER BY glory DESC"
-        ).fetchall()
+        members = con.execute("""
+            SELECT * FROM members ORDER BY glory DESC
+        """).fetchall()
 
     return render_template("admin.html", members=members)
 
 
+@app.route("/delete-member/<uid>", methods=["POST"])
+@admin_only
+def delete_member(uid):
+    with connect() as con:
+        con.execute("DELETE FROM members WHERE uid=?", (uid,))
+
+    flash("Member delete ho gaya.")
+    return redirect(url_for("admin"))
+
+
+# GUILD REQUESTS
+
 @app.route("/guild-request", methods=["GET", "POST"])
 @admin_only
 def guild_request():
-
     if request.method == "POST":
-
         uid = request.form.get("guild_uid", "").strip()
         kind = request.form.get(
             "request_type", "Guild join request"
@@ -180,21 +216,20 @@ def guild_request():
 
         if not uid or len(uid) > 40:
             flash("Valid Guild UID enter karein.")
+            return redirect(url_for("guild_request"))
 
-        else:
-            with connect() as con:
-                con.execute("""
-                    INSERT INTO guild_requests(
-                        guild_uid, request_type, note
-                    )
-                    VALUES(?,?,?)
-                """, (uid, kind, note[:500]))
+        with connect() as con:
+            con.execute("""
+                INSERT INTO guild_requests(
+                    guild_uid, request_type, note
+                )
+                VALUES(?,?,?)
+            """, (uid, kind[:80], note[:500]))
 
-            flash(
-                "Request record save ho gaya. "
-                "Game mein request send nahi hui."
-            )
-
+        flash(
+            "Guild request record save ho gaya. "
+            "Game mein automatic request nahi bheji gayi."
+        )
         return redirect(url_for("guild_request"))
 
     with connect() as con:
@@ -209,7 +244,6 @@ def guild_request():
 @app.route("/request-status/<int:request_id>", methods=["POST"])
 @admin_only
 def request_status(request_id):
-
     status = request.form.get("status", "")
 
     allowed = {
@@ -220,23 +254,13 @@ def request_status(request_id):
 
     if status in allowed:
         with connect() as con:
-            con.execute(
-                "UPDATE guild_requests SET status=? WHERE id=?",
-                (status, request_id)
-            )
+            con.execute("""
+                UPDATE guild_requests
+                SET status=?
+                WHERE id=?
+            """, (status, request_id))
 
     return redirect(url_for("guild_request"))
-
-
-@app.route("/delete-member/<uid>", methods=["POST"])
-@admin_only
-def delete_member(uid):
-
-    with connect() as con:
-        con.execute("DELETE FROM members WHERE uid=?", (uid,))
-
-    flash("Member delete ho gaya.")
-    return redirect(url_for("admin"))
 
 
 # GUEST ACCOUNT IMPORT
@@ -244,13 +268,11 @@ def delete_member(uid):
 @app.route("/guest-import", methods=["GET", "POST"])
 @admin_only
 def guest_import():
-
     if request.method == "POST":
-
         files = request.files.getlist("guest_files")
 
         if not files or all(not f.filename for f in files):
-            flash("Pehle Guest DAT files select karein.")
+            flash("Pehle DAT files select karein.")
             return redirect(url_for("guest_import"))
 
         added = 0
@@ -258,8 +280,9 @@ def guest_import():
         failed = 0
 
         for file in files:
+            filename = os.path.basename(file.filename or "")
 
-            if not file.filename.lower().endswith(".dat"):
+            if not filename.lower().endswith(".dat"):
                 failed += 1
                 continue
 
@@ -271,14 +294,23 @@ def guest_import():
                     continue
 
                 data = json.loads(raw.decode("utf-8"))
+
+                if not isinstance(data, dict):
+                    failed += 1
+                    continue
+
                 info = data.get("guest_account_info", {})
 
-                # Read UID only. Never read or save guest_password.
+                if not isinstance(info, dict):
+                    failed += 1
+                    continue
+
+                # UID only. Passwords are never imported or stored.
                 uid = str(
                     info.get("com.garena.msdk.guest_uid", "")
                 ).strip()
 
-                if not uid or not uid.isdigit() or len(uid) > 30:
+                if not uid.isdigit() or len(uid) > 30:
                     failed += 1
                     continue
 
@@ -288,14 +320,19 @@ def guest_import():
                             uid, source_file
                         )
                         VALUES(?,?)
-                    """, (uid, os.path.basename(file.filename)))
+                    """, (uid, filename))
 
                     if cursor.rowcount == 1:
                         added += 1
                     else:
                         duplicate += 1
 
-            except (ValueError, UnicodeDecodeError, AttributeError):
+            except (
+                ValueError,
+                UnicodeDecodeError,
+                AttributeError,
+                TypeError
+            ):
                 failed += 1
 
         flash(
@@ -305,36 +342,57 @@ def guest_import():
 
         return redirect(url_for("guest_import"))
 
+    search = request.args.get("q", "").strip()
+
     with connect() as con:
-        accounts = con.execute("""
-            SELECT uid, source_file, created_at
-            FROM guest_accounts
-            ORDER BY created_at DESC
-        """).fetchall()
+        if search:
+            accounts = con.execute("""
+                SELECT uid, source_file, created_at
+                FROM guest_accounts
+                WHERE uid LIKE ?
+                ORDER BY created_at DESC
+            """, (f"%{search}%",)).fetchall()
+        else:
+            accounts = con.execute("""
+                SELECT uid, source_file, created_at
+                FROM guest_accounts
+                ORDER BY created_at DESC
+                LIMIT 500
+            """).fetchall()
+
+        total_guests = con.execute(
+            "SELECT COUNT(*) FROM guest_accounts"
+        ).fetchone()[0]
 
     return render_template(
         "guest_import.html",
-        accounts=accounts
+        accounts=accounts,
+        total_guests=total_guests,
+        search=search
     )
 
 
 @app.route("/delete-guest/<uid>", methods=["POST"])
 @admin_only
 def delete_guest(uid):
-
     with connect() as con:
         con.execute(
             "DELETE FROM guest_accounts WHERE uid=?",
             (uid,)
         )
 
-    flash("Guest account record delete ho gaya.")
+    flash("Guest UID record delete ho gaya.")
     return redirect(url_for("guest_import"))
 
 
+# HEALTH CHECK
+
 @app.route("/health")
 def health():
-    return {"status": "ok"}
+    return jsonify({
+        "status": "ok",
+        "database": "connected"
+    })
 
 
 @app.errorhandler(413)
@@ -343,11 +401,13 @@ def file_too_large(error):
     return redirect(url_for("guest_import"))
 
 
-init_db()
+# START
 
+init_db()
 
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", "5000"))
+        port=int(os.environ.get("PORT", "5000")),
+        debug=False
     )

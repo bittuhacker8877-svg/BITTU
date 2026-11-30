@@ -28,7 +28,7 @@ DB_PATH = os.environ.get(
 )
 
 ADMIN_PASSWORD = os.environ.get(
-    "ADMIN_PASSWORD", "change-this-password"
+    "ADMIN_PASSWORD", "BITTU"
 )
 
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024

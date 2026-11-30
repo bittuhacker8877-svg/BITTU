@@ -1,3 +1,60 @@
-{% extends "base.html" %}{% block content %}<div class="head"><div><p class="eyebrow">ADMIN AREA</p><h1>Guild Members</h1></div><a class="link" href="/logout">Logout</a></div>
-<section class="panel"><h2>Add / update player</h2><form method="post" class="formgrid"><input name="uid" placeholder="Player UID" required><input name="name" placeholder="Player name" required><input name="glory" type="number" min="0" value="0" placeholder="Glory"><button class="btn">Save member</button></form></section>
-<section class="panel"><h2>Saved members</h2>{% if members %}<div class="tablewrap"><table><tr><th>UID</th><th>NAME</th><th>GLORY</th><th></th></tr>{% for m in members %}<tr><td>{{m.uid}}</td><td>{{m.name}}</td><td>{{m.glory}}</td><td><form method="post" action="/delete-member/{{m.uid}}"><button class="danger">Delete</button></form></td></tr>{% endfor %}</table></div>{% else %}<p class="muted">No members added.</p>{% endif %}</section>{% endblock %}
+
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="head">
+    <div>
+        <p class="eyebrow">ADMIN AREA</p>
+        <h1>Guild Members</h1>
+    </div>
+    <a class="link" href="/logout">Logout</a>
+</div>
+
+<section class="panel">
+    <h2>Guest Accounts</h2>
+    <p class="muted">Import Guest .dat files and save their UID.</p>
+    <a class="btn" href="{{ url_for('guest_import') }}">Guest Import</a>
+</section>
+
+<section class="panel">
+    <h2>Add / update player</h2>
+    <form method="post" class="formgrid">
+        <input name="uid" placeholder="Player UID" required>
+        <input name="name" placeholder="Player name" required>
+        <input name="glory" type="number" min="0" value="0" placeholder="Glory">
+        <button class="btn">Save member</button>
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Saved members</h2>
+    {% if members %}
+    <div class="tablewrap">
+        <table>
+            <tr>
+                <th>UID</th>
+                <th>NAME</th>
+                <th>GLORY</th>
+                <th></th>
+            </tr>
+            {% for m in members %}
+            <tr>
+                <td>{{m.uid}}</td>
+                <td>{{m.name}}</td>
+                <td>{{m.glory}}</td>
+                <td>
+                    <form method="post" action="/delete-member/{{m.uid}}">
+                        <button class="danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+    {% else %}
+    <p class="muted">No members added.</p>
+    {% endif %}
+</section>
+
+{% endblock %}

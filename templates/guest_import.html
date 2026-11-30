@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guest Import</title>
+<style>
+body {
+    background:#101010;
+    color:white;
+    font-family:Arial;
+    padding:20px;
+}
+.card {
+    background:#202020;
+    padding:20px;
+    border-radius:12px;
+    margin-bottom:15px;
+}
+button {
+    background:#16a34a;
+    color:white;
+    border:0;
+    padding:12px;
+    border-radius:8px;
+    cursor:pointer;
+}
+input { margin:15px 0; }
+.account {
+    background:#303030;
+    padding:12px;
+    margin:10px 0;
+    border-radius:8px;
+}
+</style>
+</head>
+<body>
+
+<div class="card">
+<h2>Free Fire Guest Import</h2>
+
+{% with messages = get_flashed_messages() %}
+{% for message in messages %}
+<p>{{ message }}</p>
+{% endfor %}
+{% endwith %}
+
+<form method="POST" enctype="multipart/form-data">
+<p>Select Guest .dat files</p>
+<input type="file" name="guest_files" accept=".dat" multiple required>
+<br>
+<button type="submit">Import Guest Files</button>
+</form>
+</div>
+
+<div class="card">
+<h3>Imported Guest Accounts</h3>
+
+{% for account in accounts %}
+<div class="account">
+<strong>UID:</strong> {{ account["uid"] }}
+<br>
+<small>{{ account["source_file"] }}</small>
+
+<form method="POST"
+action="{{ url_for('delete_guest', uid=account['uid']) }}"
+onsubmit="return confirm('Delete this record?')">
+<button type="submit">Delete</button>
+</form>
+</div>
+{% else %}
+<p>No Guest accounts imported.</p>
+{% endfor %}
+</div>
+
+<a href="/admin" style="color:#60a5fa">Back to Admin</a>
+</body>
+</html>

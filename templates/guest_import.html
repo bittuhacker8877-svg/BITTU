@@ -4,76 +4,167 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guest Import</title>
+<title>Guest Squad Dashboard</title>
+
 <style>
+* { box-sizing: border-box; }
+
 body {
-    background:#101010;
-    color:white;
-    font-family:Arial;
-    padding:20px;
+    background: #101010;
+    color: white;
+    font-family: Arial, sans-serif;
+    padding: 16px;
+    margin: 0;
 }
+
 .card {
-    background:#202020;
-    padding:20px;
-    border-radius:12px;
-    margin-bottom:15px;
+    background: #202020;
+    padding: 18px;
+    border-radius: 12px;
+    margin-bottom: 18px;
 }
+
+h2, h3 { margin-top: 0; }
+
+input[type=file] {
+    width: 100%;
+    margin: 15px 0;
+}
+
 button {
-    background:#16a34a;
-    color:white;
-    border:0;
-    padding:12px;
-    border-radius:8px;
-    cursor:pointer;
+    background: #16a34a;
+    color: white;
+    border: 0;
+    padding: 11px 15px;
+    border-radius: 8px;
+    cursor: pointer;
 }
-input { margin:15px 0; }
-.account {
-    background:#303030;
-    padding:12px;
-    margin:10px 0;
-    border-radius:8px;
+
+.squad {
+    background: #202a24;
+    border: 1px solid #267344;
+    border-radius: 12px;
+    padding: 15px;
+    margin-bottom: 16px;
+}
+
+.squad-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.player {
+    background: #303030;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+}
+
+.player small {
+    color: #aaa;
+}
+
+.delete {
+    background: #dc2626;
+    margin-top: 8px;
+}
+
+.success {
+    color: #4ade80;
+}
+
+.empty {
+    color: #aaa;
+    text-align: center;
+    padding: 20px;
+}
+
+a {
+    color: #60a5fa;
 }
 </style>
 </head>
+
 <body>
 
 <div class="card">
-<h2>Free Fire Guest Import</h2>
+    <h2>Free Fire Guest Import</h2>
 
-{% with messages = get_flashed_messages() %}
-{% for message in messages %}
-<p>{{ message }}</p>
-{% endfor %}
-{% endwith %}
+    {% with messages = get_flashed_messages() %}
+      {% for message in messages %}
+        <p>{{ message }}</p>
+      {% endfor %}
+    {% endwith %}
 
-<form method="POST" enctype="multipart/form-data">
-<p>Select Guest .dat files</p>
-<input type="file" name="guest_files" accept=".dat" multiple required>
-<br>
-<button type="submit">Import Guest Files</button>
-</form>
+    <form method="POST"
+          enctype="multipart/form-data">
+
+        <p>Select Guest DAT Files</p>
+
+        <input type="file"
+               name="guest_files"
+               accept=".dat"
+               multiple
+               required>
+
+        <button type="submit">Import Guest Files</button>
+    </form>
+
+    <p class="success">
+        Total Imported UID: {{ total_guests }}
+    </p>
 </div>
 
 <div class="card">
-<h3>Imported Guest Accounts</h3>
+    <h2>Squad Dashboard</h2>
+    <p>Each squad contains exactly 4 Guest UID.</p>
 
-{% for account in accounts %}
-<div class="account">
-<strong>UID:</strong> {{ account["uid"] }}
-<br>
-<small>{{ account["source_file"] }}</small>
+    {% for squad in squads %}
 
-<form method="POST"
-action="{{ url_for('delete_guest', uid=account['uid']) }}"
-onsubmit="return confirm('Delete this record?')">
-<button type="submit">Delete</button>
-</form>
+    <div class="squad">
+
+        <div class="squad-title">
+            <h3>Squad {{ squad.number }}</h3>
+            <span class="success">4 / 4 FULL</span>
+        </div>
+
+        {% for account in squad.accounts %}
+
+        <div class="player">
+            <strong>Player {{ loop.index }}</strong>
+            <br>
+            UID: {{ account["uid"] }}
+            <br>
+            <small>{{ account["source_file"] }}</small>
+
+            <form method="POST"
+                  action="{{ url_for('delete_guest', uid=account['uid']) }}"
+                  onsubmit="return confirm('Delete this UID?')">
+
+                <button class="delete" type="submit">
+                    Delete UID
+                </button>
+            </form>
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty">
+        No complete squads available.
+        Import at least 4 Guest UID.
+    </div>
+
+    {% endfor %}
 </div>
-{% else %}
-<p>No Guest accounts imported.</p>
-{% endfor %}
-</div>
 
-<a href="/admin" style="color:#60a5fa">Back to Admin</a>
+<a href="/admin">Back to Admin</a>
+
 </body>
 </html>
